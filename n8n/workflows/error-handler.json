@@ -1,0 +1,241 @@
+{
+  "id": "lendloopErrors00",
+  "name": "LendLoop: Error handler",
+  "active": false,
+  "nodes": [
+    {
+      "id": "note",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ],
+      "parameters": {
+        "content": "## Error handler\nStarts when either LendLoop workflow fails. It reports on two channels, so one outage can't hide the failure: an email to the operator and a record on the LendLoop admin page.\nEmail addresses are removed from the error text.",
+        "width": 640,
+        "height": 180
+      }
+    },
+    {
+      "id": "on-workflow-error",
+      "name": "On workflow error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "describe-error",
+      "name": "Describe error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "executionId",
+              "name": "executionId",
+              "type": "string",
+              "value": "={{ String($json.execution?.id ?? 'trigger-' + Date.now()) }}"
+            },
+            {
+              "id": "workflow",
+              "name": "workflow",
+              "type": "string",
+              "value": "={{ $json.workflow?.name ?? 'Unknown workflow' }}"
+            },
+            {
+              "id": "node",
+              "name": "node",
+              "type": "string",
+              "value": "={{ $json.execution?.lastNodeExecuted ?? 'Trigger' }}"
+            },
+            {
+              "id": "message",
+              "name": "message",
+              "type": "string",
+              "value": "={{ String($json.execution?.error?.message ?? $json.trigger?.error?.message ?? 'Unknown error').replace(/[^\\s@<>\"']+@[^\\s@<>\"']+/g, '[email]').slice(0, 300) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "email-operator",
+      "name": "Email operator",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        440,
+        -100
+      ],
+      "parameters": {
+        "fromEmail": "LendLoop <hello@lendloop.test>",
+        "toEmail": "ops@lendloop.test",
+        "subject": "=Failed: {{ $json.workflow }}",
+        "emailFormat": "text",
+        "text": "=Workflow: {{ $json.workflow }}\nNode: {{ $json.node }}\nExecution: {{ $json.executionId }}\nError: {{ $json.message }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "lendloopSmtp000",
+          "name": "LendLoop: SMTP"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "build-report",
+      "name": "Build report",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "body",
+              "name": "body",
+              "type": "string",
+              "value": "={{ JSON.stringify({ op: 'workflow.error', iat: Date.now(), executionId: $json.executionId, workflow: $json.workflow, node: $json.node, message: $json.message }) }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "sign-report",
+      "name": "Sign report",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        640,
+        120
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.body }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopToConvex",
+          "name": "LendLoop: sign to Convex"
+        }
+      }
+    },
+    {
+      "id": "report-to-convex",
+      "name": "Report to Convex",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        840,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:3211/n8n/workflow-error",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-lendloop-signature",
+              "value": "={{ $json.signature }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.body }}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000
+    }
+  ],
+  "connections": {
+    "On workflow error": {
+      "main": [
+        [
+          {
+            "node": "Describe error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe error": {
+      "main": [
+        [
+          {
+            "node": "Email operator",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build report": {
+      "main": [
+        [
+          {
+            "node": "Sign report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign report": {
+      "main": [
+        [
+          {
+            "node": "Report to Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": false
+  },
+  "pinData": {}
+}

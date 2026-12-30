@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --page: #f5f7f6;
+  --surface: #ffffff;
+  --ink: #18201c;
+  --muted: #5b6861;
+  --line: #dbe2de;
+  --accent: #17694a;
+  --accent-soft: #e0f0e8;
+  --on-accent: #ffffff;
+  --danger: #b3261e;
+  --danger-soft: #fbe6e4;
+  --warn: #7a4d00;
+  --warn-soft: #fbeed3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101512;
+    --surface: #181f1b;
+    --ink: #e8eeea;
+    --muted: #9daba3;
+    --line: #2b3530;
+    --accent: #6fcfa3;
+    --accent-soft: #1b3a2c;
+    --on-accent: #0c1a13;
+    --danger: #ff9a91;
+    --danger-soft: #431e1b;
+    --warn: #f0c069;
+    --warn-soft: #3b2d10;
+  }
+}
+
+@theme inline {
+  --font-sans: var(--font-geist);
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+}
+
+@layer base {
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-sans), system-ui, sans-serif;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.45);
+  }
+}
+
+@layer components {
+  .field {
+    @apply mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2 text-base sm:text-sm;
+  }
+  /* The workshop pegboard behind the public page header. */
+  .pegboard {
+    background-image:
+      radial-gradient(closest-side, var(--page) 60%, transparent),
+      radial-gradient(var(--line) 2px, transparent 2.5px);
+    background-size:
+      100% 100%,
+      24px 24px;
+    background-position: center top;
+  }
+}

@@ -1,0 +1,42 @@
+# n8n plus Mailpit, a local inbox that catches every email. Secrets come from .env.n8n.
+x-n8n: &n8n
+  image: docker.n8n.io/n8nio/n8n:2.50.22
+  env_file: .env.n8n
+  environment: &n8n-env
+    N8N_DIAGNOSTICS_ENABLED: "false"
+    N8N_PERSONALIZATION_ENABLED: "false"
+    N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+    GENERIC_TIMEZONE: ${TZ:-UTC}
+    # Failed runs can hold an email address, so keep them for 3 days only.
+    EXECUTIONS_DATA_PRUNE: "true"
+    EXECUTIONS_DATA_MAX_AGE: "72"
+  volumes:
+    - n8n_data:/home/node/.n8n
+    - ./n8n:/lendloop:ro
+  extra_hosts:
+    - host.docker.internal:host-gateway
+
+services:
+  n8n-setup:
+    <<: *n8n
+    entrypoint: ["sh", "/lendloop/setup.sh"]
+    environment:
+      <<: *n8n-env
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+
+  n8n:
+    <<: *n8n
+    restart: unless-stopped
+    ports: ["127.0.0.1:5678:5678"]
+    depends_on:
+      n8n-setup: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports: ["127.0.0.1:8025:8025"]
+
+volumes:
+  n8n_data:
